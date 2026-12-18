@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>window.STATIC_SITE = true;</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunnel viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #16181b; color: #dfe3e8;
+         font: 14px/1.4 system-ui, sans-serif; }
+  #main { flex: 1; min-height: 38vh; position: relative; }
+  #bottom { display: flex; gap: 8px; align-items: stretch; }
+  #bottom #walls { flex: 3; min-width: 0; } #bottom #tubebox { flex: 2; min-width: 0; }
+  #view { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #info { position: absolute; top: 12px; left: 12px; background: #16181bd9; padding: 10px 14px; border-radius: 6px; }
+  #info dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 0; font-variant-numeric: tabular-nums; }
+  #info dt { color: #98a1ab; }
+  #info dd { margin: 0; }
+  #error { position: absolute; bottom: 12px; left: 12px; right: 12px; background: #8c1d1d; padding: 10px 14px; border-radius: 6px; }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; }
+  #slider { flex: 1; min-width: 120px; }
+  button { font: inherit; color: inherit; background: #2b3036; border: 1px solid #454c55; border-radius: 5px; padding: 5px 12px; }
+  button:disabled { opacity: .4; }
+  .key { display: inline-block; width: 12px; height: 12px; background: #f0f; vertical-align: -1px; }
+  #walls { padding: 0 6px 6px 12px; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #detail { position: absolute; top: 12px; right: 12px; width: 330px; max-height: calc(100% - 24px); overflow: auto;
+            background: #16181bd9; padding: 10px 14px; border-radius: 6px; }
+  #detail h3 { margin: 8px 0 4px; font-size: 14px; }
+  #detail dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+  #detail dt { color: #98a1ab; } #detail dd { margin: 0; }
+  #photos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #photos img { width: 100%; background: #000; }
+  #detail input, #detail select { font: inherit; color: inherit; background: #2b3036; border: 1px solid #454c55; border-radius: 4px; width: 100%; margin: 2px 0; }
+  #findings div { margin: 3px 0; }
+  #legend { padding: 0 12px 6px; margin: 0; color: #98a1ab; font-size: 12px; line-height: 1.3; }
+  #tubebox { height: calc(24vh + 22px); padding: 0 12px 6px 0; box-sizing: border-box; } #tube { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #wall { cursor: crosshair; }
+  #spot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #0ff; border-radius: 50%; pointer-events: none; }
+  #walltext { margin: 0 0 6px; color: #98a1ab; }
+  #wallbox { position: relative; height: 24vh; }
+  #wall { width: 100%; height: 100%; display: block; }
+  #marker { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #0ff; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="banner">SIMULATION: simulated tunnel, true positions. Not a real inspection.</div><style>#banner{background:#7a4b00;color:#fff;text-align:center;padding:4px;font:600 13px system-ui,sans-serif}.live{display:none}#detail{display:none!important}</style>
+<div id="main">
+  <canvas id="view"></canvas><canvas id="overlay"></canvas>
+  <div id="info"><dl>
+    <dt>Stop</dt><dd id="stop"></dd>
+    <dt>Distance</dt><dd id="s"></dd>
+    <dt>Time</dt><dd id="time"></dd>
+    <dt>Looking</dt><dd id="looking"></dd>
+    <dt>Photos used</dt><dd id="frames"></dd>
+    <dt><span class="key"></span> No data</dt><dd id="gap"></dd>
+    <dt>Positions</dt><dd id="positions"></dd>
+    <dt>Run</dt><dd id="run"></dd>
+  </dl></div>
+  <div id="detail" hidden>
+    <h3 id="where">Click the wall</h3>
+    <dl id="facts"></dl>
+    <div id="photos"></div>
+    <h3>Places seen at a time</h3>
+    <input id="t" type="number" step="any" aria-label="Time in seconds"><button id="attime">Show places</button>
+    <div id="timeout"></div>
+    <h3>Findings</h3>
+    <div id="findings"></div>
+    <select id="kind" aria-label="Kind"><option>crack</option><option>pit</option><option>deposit</option><option>joint</option><option>other</option></select>
+    <input id="notes" placeholder="Notes" aria-label="Notes"><input id="by" placeholder="Marked by (your name)" aria-label="Marked by">
+    <div id="pts"></div>
+    <button id="pointa">Spot = start</button> <button id="pointb">Spot = end</button> <button id="save" disabled>Save finding</button>
+    <div id="saved"></div>
+  </div>
+  <div id="error" hidden></div>
+</div>
+<div id="bar">
+  <button id="back">Step back</button>
+  <button id="forward">Step forward</button>
+  <input id="slider" type="range" min="0" value="0" step="1" aria-label="Stop">
+  <button id="ahead">Look ahead</button>
+  <button id="behind">Look back</button>
+  <label><input id="tint" type="checkbox"> Tint what comes from this stop's own photo</label>
+</div>
+<div id="bottom">
+<div id="walls">
+  <p id="walltext"></p>
+  <div id="wallbox"><canvas id="wall"></canvas><div id="marker" hidden></div><div id="spot" hidden></div></div>
+</div>
+<div id="tubebox" hidden><canvas id="tube"></canvas></div>
+</div>
+<p id="legend" hidden><span class="key"></span> Magenta: no data or a gap in the record. Gaps are never filled in or smoothed, in any view.
+  Amber: seen, but fewer than two good views (not yet recorded).
+  Grey: cannot be recorded with this camera, still not seen: <span id="count"></span> It is still a patch that is not recorded.
+  Whether a patch can be recorded is judged from a head on the first frame's x, y and rotation, moved along the axis (a known limit).
+  Stretches before the mouth or outside the mapped section are not drawn (they cannot be recorded; they are not gaps).
+  <span id="source"></span>
+  <span class="live">A finding needs a photo of its patch; a patch with no photo cannot get one. A save sent without an Origin header is accepted when Host and JSON type are right.</span></p>
+
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>
